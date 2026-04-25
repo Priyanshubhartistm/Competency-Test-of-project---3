@@ -10,13 +10,6 @@ export interface NostrEvent {
   sig: string
 }
 
-// Nostr relay message types
-type RelayMessage =
-  | ['EVENT', string, NostrEvent]
-  | ['EOSE', string]
-  | ['NOTICE', string]
-  | ['CLOSED', string, string]
-
 interface NostrFilter {
   kinds?: number[]
   authors?: string[]
@@ -45,9 +38,9 @@ export class RelayConnection {
    * Subscribe with a filter, collect all events until EOSE, then auto-close
    * the subscription. Returns the collected events.
    *
-   * The timeout prevents hanging if the relay never sends EOSE.
+   * Resolves on: EOSE, timeout, relay CLOSED message, or WebSocket close.
    */
-  fetch(filter: NostrFilter, timeoutMs = 10000): Promise<NostrEvent[]> {
+  fetch(filter: NostrFilter, timeoutMs = 15000): Promise<NostrEvent[]> {
     return new Promise((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
         return reject(new Error('not connected'))
@@ -55,38 +48,46 @@ export class RelayConnection {
 
       const subId = `sub_${++this.subCounter}`
       const events: NostrEvent[] = []
+      let resolved = false
 
-      const timer = setTimeout(() => {
-        cleanup()
-        resolve(events) // return whatever we got before timeout
-      }, timeoutMs)
+      const done = () => {
+        if (resolved) return
+        resolved = true
+        clearTimeout(timer)
+        this.ws?.removeListener('message', onMessage)
+        this.ws?.removeListener('close', onClose)
+        try {
+          if (this.ws?.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify(['CLOSE', subId]))
+          }
+        } catch {}
+        resolve(events)
+      }
 
-      const handler = (raw: WebSocket.Data) => {
-        let msg: RelayMessage
+      const timer = setTimeout(done, timeoutMs)
+
+      const onClose = () => done()
+
+      const onMessage = (raw: WebSocket.Data) => {
+        let msg: any[]
         try {
           msg = JSON.parse(raw.toString())
         } catch {
           return
         }
+        if (!Array.isArray(msg)) return
 
         if (msg[0] === 'EVENT' && msg[1] === subId) {
           events.push(msg[2])
-        }
-
-        if (msg[0] === 'EOSE' && msg[1] === subId) {
-          cleanup()
-          resolve(events)
+        } else if (msg[0] === 'EOSE' && msg[1] === subId) {
+          done()
+        } else if (msg[0] === 'CLOSED' && msg[1] === subId) {
+          done()
         }
       }
 
-      const cleanup = () => {
-        clearTimeout(timer)
-        this.ws?.removeListener('message', handler)
-        // close the subscription on the relay side
-        this.ws?.send(JSON.stringify(['CLOSE', subId]))
-      }
-
-      this.ws.on('message', handler)
+      this.ws.on('message', onMessage)
+      this.ws.on('close', onClose)
       this.ws.send(JSON.stringify(['REQ', subId, filter]))
     })
   }

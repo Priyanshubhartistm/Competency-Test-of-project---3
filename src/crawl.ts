@@ -2,11 +2,11 @@ import { RelayConnection, NostrEvent } from './relay'
 
 const DEFAULT_RELAY = 'wss://relay.damus.io'
 const MAX_DEPTH = 2
-const BATCH_SIZE = 50 // how many authors to request at once (relay limit)
+const BATCH_SIZE = 50 // max authors per REQ filter (avoids relay limits)
 
 /**
  * Extract followed pubkeys from a kind 3 (contact list) event.
- * Each follow is a ["p", <pubkey>, ...] tag.
+ * Validates each p tag: must be a 64-char hex string.
  */
 function extractFollows(event: NostrEvent): string[] {
   return event.tags
@@ -15,9 +15,9 @@ function extractFollows(event: NostrEvent): string[] {
 }
 
 /**
- * Given multiple kind 3 events for the same pubkey, pick the latest one
- * (highest created_at). Kind 3 is a replaceable event so only the
- * most recent one matters.
+ * Given multiple kind 3 events (possibly for the same pubkey),
+ * keep only the latest per pubkey. Kind 3 is a replaceable event
+ * (NIP-01) so the most recent created_at wins.
  */
 function pickLatest(events: NostrEvent[]): Map<string, NostrEvent> {
   const latest = new Map<string, NostrEvent>()
@@ -31,8 +31,9 @@ function pickLatest(events: NostrEvent[]): Map<string, NostrEvent> {
 }
 
 /**
- * Fetch kind 3 events for a batch of pubkeys. Splits into chunks
- * of BATCH_SIZE to avoid hitting relay filter limits.
+ * Fetch kind 3 events for a list of pubkeys. Splits into chunks of
+ * BATCH_SIZE to stay within relay filter limits. Each batch gets its
+ * own REQ subscription.
  */
 async function fetchContactLists(
   relay: RelayConnection,
@@ -52,11 +53,16 @@ async function fetchContactLists(
 /**
  * BFS crawl of the social graph starting from a seed pubkey.
  *
- * At each depth level, we fetch the kind 3 events for all pubkeys
- * discovered at the previous level, extract their follows, and add
- * any new pubkeys to the next level's queue.
+ * "Depth of 2" means:
+ *   depth 0 = seed
+ *   depth 1 = seed's follows  (requires fetching seed's kind 3)
+ *   depth 2 = follows of follows (requires fetching depth-1 kind 3s)
  *
- * Returns the set of all unique pubkeys discovered.
+ * We do NOT fetch kind 3 for depth-2 nodes because we're not going
+ * deeper — we just need to know they exist.
+ *
+ * The loop runs maxDepth iterations (0..maxDepth-1). At each iteration,
+ * we fetch kind 3 for the current level and discover the next level.
  */
 async function crawl(seedPubkey: string, relayUrl: string, maxDepth: number): Promise<Set<string>> {
   const relay = new RelayConnection(relayUrl)
@@ -68,7 +74,7 @@ async function crawl(seedPubkey: string, relayUrl: string, maxDepth: number): Pr
   let currentLevel = [seedPubkey]
   visited.add(seedPubkey)
 
-  for (let depth = 0; depth <= maxDepth && currentLevel.length > 0; depth++) {
+  for (let depth = 0; depth < maxDepth && currentLevel.length > 0; depth++) {
     const levelStart = performance.now()
     console.log(`depth ${depth}: fetching contact lists for ${currentLevel.length} pubkey(s)...`)
 
@@ -83,9 +89,7 @@ async function crawl(seedPubkey: string, relayUrl: string, maxDepth: number): Pr
       for (const follow of follows) {
         if (!visited.has(follow)) {
           visited.add(follow)
-          if (depth < maxDepth) {
-            nextLevel.push(follow)
-          }
+          nextLevel.push(follow)
         }
       }
     }
@@ -119,7 +123,7 @@ async function main() {
   }
 
   if (!/^[0-9a-f]{64}$/i.test(seedPubkey)) {
-    console.error(`invalid pubkey: expected 64 hex chars`)
+    console.error('invalid pubkey: expected 64 hex chars')
     process.exit(1)
   }
 

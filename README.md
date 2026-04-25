@@ -21,7 +21,7 @@ npm test
 npx ts-node src/crawl.ts <seed-pubkey-hex> [relay-url]
 ```
 
-The default relay is `wss://relay.damus.io`. Example using jack dorsey's pubkey:
+Default relay is `wss://relay.damus.io`. Example using jack dorsey's pubkey:
 
 ```
 $ npx ts-node src/crawl.ts 82341f882b6eabcd2ba7f1ef90aad961cf074af15b9ef44a09f9d2a8fbfbe6a2
@@ -32,33 +32,29 @@ connected
 depth 0: fetching contact lists for 1 pubkey(s)...
   found 1 contact list(s), 693 new pubkeys
   total unique nodes so far: 694
-  level time: 0.27s
+  level time: 0.30s
 
 depth 1: fetching contact lists for 693 pubkey(s)...
   found 411 contact list(s), 28645 new pubkeys
   total unique nodes so far: 29339
-  level time: 7.77s
-
-depth 2: fetching contact lists for 28645 pubkey(s)...
-  found 12824 contact list(s), 0 new pubkeys
-  total unique nodes so far: 152250
-  level time: 268.88s
+  level time: 5.91s
 
 --- results ---
 seed pubkey:       82341f882b6eabcd2ba7f1ef90aad961cf074af15b9ef44a09f9d2a8fbfbe6a2
 relay:             wss://relay.damus.io
 max depth:         2
-total unique nodes: 152250
-total time:        277.60s
+total unique nodes: 29339
+total time:        6.75s
 ```
 
 How it works:
 
 - Connects to the relay via WebSocket, sends `REQ` messages with kind 3 filters
-- At each depth level, batches requests in groups of 50 authors to avoid hitting relay filter limits
-- For each pubkey, picks the latest kind 3 event (by `created_at`) since kind 3 is replaceable
-- Extracts `p` tags (follows), deduplicates with a Set, queues unseen pubkeys for the next level
-- Stops after depth 2 (seed → follows → follows-of-follows)
+- BFS traversal: at each depth level, fetch kind 3 for all pubkeys at that level, extract `p` tags to discover the next level
+- Batches requests in groups of 50 authors per filter to stay within relay limits
+- For each pubkey, keeps only the latest kind 3 event (by `created_at`) since kind 3 is replaceable (NIP-01)
+- Deduplicates with a Set — each pubkey is counted exactly once regardless of how many people follow them
+- Stops after discovering depth-2 nodes — does NOT fetch kind 3 for the last level since we don't go deeper
 
 ## NIP-13 PoW validator
 
@@ -77,14 +73,14 @@ target difficulty: 36
 meets target: true
 ```
 
-The difficulty is the number of leading zero bits in the event ID. Each hex char maps to 4 bits: `0` = 4 zeros, `1` = 3, `2-3` = 2, `4-7` = 1, `8-f` = 0. Uses `Math.clz32` for the bit counting — no string-to-binary conversion.
+Difficulty = number of leading zero bits in the event ID (a 256-bit SHA-256 hash). Each hex char maps to 4 bits: `0` = 4 zeros, `1` = 3, `2-3` = 2, `4-7` = 1, `8-f` = 0. Uses `Math.clz32` for bit counting — no string-to-binary conversion needed.
 
 ## Files
 
 ```
-src/relay.ts  - WebSocket relay client (REQ/CLOSE/EOSE handling)
-src/crawl.ts  - BFS social graph crawler
-src/pow.ts    - NIP-13 PoW leading-zero-bit counter + validator
+src/relay.ts     - WebSocket relay client (REQ/CLOSE/EOSE handling)
+src/crawl.ts     - BFS social graph crawler
+src/pow.ts       - NIP-13 leading-zero-bit counter + validator
 test/pow.test.ts - 19 tests for the PoW functions
 ```
 
