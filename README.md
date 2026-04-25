@@ -78,10 +78,11 @@ Difficulty = number of leading zero bits in the event ID (a 256-bit SHA-256 hash
 ## Files
 
 ```
-src/relay.ts     - WebSocket relay client (REQ/CLOSE/EOSE handling)
-src/crawl.ts     - BFS social graph crawler
-src/pow.ts       - NIP-13 leading-zero-bit counter + validator
-test/pow.test.ts - 19 tests for the PoW functions
+src/relay.ts        - WebSocket relay client (REQ/CLOSE/EOSE handling)
+src/crawl.ts        - BFS social graph crawler
+src/pow.ts          - NIP-13 leading-zero-bit counter + validator
+test/pow.test.ts    - 19 tests for PoW validation
+test/crawl.test.ts  - 10 tests for graph extraction and dedup logic
 ```
 
 ## Dependencies
