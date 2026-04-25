@@ -1,93 +1,85 @@
 import { countLeadingZeroBits, meetsTargetDifficulty } from '../src/pow'
 
 describe('countLeadingZeroBits', () => {
-  test('all zeros (64 hex zeros) = 256 bits', () => {
-    const allZeros = '0'.repeat(64)
-    expect(countLeadingZeroBits(allZeros)).toBe(256)
+  test('all zeros = 256 bits', () => {
+    expect(countLeadingZeroBits('0'.repeat(64))).toBe(256)
   })
 
-  test('starts with 1 = 3 leading zero bits', () => {
-    // 1 = 0001 in binary -> 3 leading zeros
+  test('0x1 = 3 zeros', () => {
     expect(countLeadingZeroBits('1' + '0'.repeat(63))).toBe(3)
   })
 
-  test('starts with 2 = 2 leading zero bits', () => {
-    // 2 = 0010 -> 2 leading zeros
+  test('0x2 = 2 zeros', () => {
     expect(countLeadingZeroBits('2' + 'a'.repeat(63))).toBe(2)
   })
 
-  test('starts with 4 = 1 leading zero bit', () => {
-    // 4 = 0100 -> 1 leading zero
+  test('0x4 = 1 zero', () => {
     expect(countLeadingZeroBits('4' + 'f'.repeat(63))).toBe(1)
   })
 
-  test('starts with 8 = 0 leading zero bits', () => {
-    // 8 = 1000 -> 0 leading zeros
+  test('0x8 = 0 zeros', () => {
     expect(countLeadingZeroBits('8' + '0'.repeat(63))).toBe(0)
   })
 
-  test('starts with f = 0 leading zero bits', () => {
+  test('0xf = 0 zeros', () => {
     expect(countLeadingZeroBits('f' + '0'.repeat(63))).toBe(0)
   })
 
-  test('00 prefix = 8 leading zero bits', () => {
+  test('00 prefix = 8 bits', () => {
     expect(countLeadingZeroBits('00' + 'f'.repeat(62))).toBe(8)
   })
 
-  test('000 prefix = 12 leading zero bits', () => {
+  test('000 prefix = 12 bits', () => {
     expect(countLeadingZeroBits('000' + 'a'.repeat(61))).toBe(12)
   })
 
-  test('002f = 10 leading zero bits (NIP-13 spec example)', () => {
-    // 00 = 8 bits, 2 = 0010 = 2 more bits, total = 10
+  test('002f = 10 bits (nip-13 example)', () => {
+    // 00 = 8 bits, 2 (0010) = 2 more
     expect(countLeadingZeroBits('002f' + '0'.repeat(60))).toBe(10)
   })
 
-  test('real high-difficulty event ID', () => {
-    // 9 leading zero hex chars = 36 bits, then check the 10th char
+  test('real event id with 36-bit difficulty', () => {
     const id = '000000000e9d97a1ab09fc381030b346cdd7a142ad57e6df0b46dc9bef6c7e2d'
-    // 9 zeros = 36 bits, 'e' = 1110 = 0 more, total = 36
     expect(countLeadingZeroBits(id)).toBe(36)
   })
 
-  test('throws on invalid hex', () => {
+  test('bad hex throws', () => {
     expect(() => countLeadingZeroBits('xyz')).toThrow('invalid hex character')
   })
 })
 
 describe('meetsTargetDifficulty', () => {
-  const validId = '00' + 'ab'.repeat(31) // 8 leading zero bits
+  const id = '00' + 'ab'.repeat(31) // 8 leading zero bits
 
-  test('meets difficulty when equal', () => {
-    expect(meetsTargetDifficulty(validId, 8)).toBe(true)
+  test('exact match passes', () => {
+    expect(meetsTargetDifficulty(id, 8)).toBe(true)
   })
 
-  test('meets difficulty when greater', () => {
-    expect(meetsTargetDifficulty(validId, 4)).toBe(true)
+  test('lower target passes', () => {
+    expect(meetsTargetDifficulty(id, 4)).toBe(true)
   })
 
-  test('does not meet difficulty when less', () => {
-    expect(meetsTargetDifficulty(validId, 12)).toBe(false)
+  test('higher target fails', () => {
+    expect(meetsTargetDifficulty(id, 12)).toBe(false)
   })
 
-  test('difficulty 0 always passes', () => {
-    const noZeros = 'ff' + 'ab'.repeat(31)
-    expect(meetsTargetDifficulty(noZeros, 0)).toBe(true)
+  test('target 0 always passes', () => {
+    expect(meetsTargetDifficulty('ff' + 'ab'.repeat(31), 0)).toBe(true)
   })
 
-  test('throws on invalid event id length', () => {
+  test('wrong length throws', () => {
     expect(() => meetsTargetDifficulty('00ff', 4)).toThrow('invalid event ID')
   })
 
-  test('throws on non-hex event id', () => {
+  test('non-hex throws', () => {
     expect(() => meetsTargetDifficulty('zz' + '00'.repeat(31), 4)).toThrow('invalid event ID')
   })
 
-  test('throws on negative target', () => {
-    expect(() => meetsTargetDifficulty(validId, -1)).toThrow('invalid target')
+  test('negative target throws', () => {
+    expect(() => meetsTargetDifficulty(id, -1)).toThrow('invalid target')
   })
 
-  test('throws on non-integer target', () => {
-    expect(() => meetsTargetDifficulty(validId, 4.5)).toThrow('invalid target')
+  test('float target throws', () => {
+    expect(() => meetsTargetDifficulty(id, 4.5)).toThrow('invalid target')
   })
 })

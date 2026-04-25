@@ -16,10 +16,7 @@ interface NostrFilter {
   limit?: number
 }
 
-/**
- * Minimal Nostr relay client. Connects via WebSocket, sends REQ/CLOSE,
- * and collects events until EOSE (End Of Stored Events).
- */
+// simple nostr relay client — sends REQ, collects events until EOSE
 export class RelayConnection {
   private ws: WebSocket | null = null
   private subCounter = 0
@@ -34,12 +31,7 @@ export class RelayConnection {
     })
   }
 
-  /**
-   * Subscribe with a filter, collect all events until EOSE, then auto-close
-   * the subscription. Returns the collected events.
-   *
-   * Resolves on: EOSE, timeout, relay CLOSED message, or WebSocket close.
-   */
+  // send a REQ, collect events, resolve when EOSE arrives (or timeout)
   fetch(filter: NostrFilter, timeoutMs = 15000): Promise<NostrEvent[]> {
     return new Promise((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {

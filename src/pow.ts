@@ -1,17 +1,8 @@
-/**
- * NIP-13 Proof of Work validation.
- *
- * Difficulty = number of leading zero bits in the event ID.
- * Each hex char maps to 4 bits, so we convert char-by-char:
- *   '0' -> 4 zero bits, '1' -> 3, '2'-'3' -> 2, '4'-'7' -> 1, '8'-'f' -> 0
- *
- * We stop counting as soon as we hit a non-zero bit.
- */
+// NIP-13 proof of work: difficulty = number of leading zero bits in the event id.
+// each hex char is 4 bits, so we walk char by char:
+//   0 -> 4 zeros, 1 -> 3, 2-3 -> 2, 4-7 -> 1, 8-f -> 0
+// stop as soon as we hit a 1-bit.
 
-/**
- * Count the number of leading zero bits in a hex string.
- * This is the "difficulty" of the event per NIP-13.
- */
 export function countLeadingZeroBits(hex: string): number {
   let bits = 0
 
@@ -20,24 +11,18 @@ export function countLeadingZeroBits(hex: string): number {
     if (isNaN(nibble)) throw new Error(`invalid hex character: ${char}`)
 
     if (nibble === 0) {
-      // 0000 — all 4 bits are zero
       bits += 4
     } else {
-      // count leading zeros in this 4-bit nibble
-      // nibble is 1-15, so Math.clz32 gives us clz of a 32-bit int,
-      // subtract 28 because we only care about the low 4 bits
+      // clz32 counts leading zeros of a 32-bit int, subtract 28 to get the 4-bit count
       bits += Math.clz32(nibble) - 28
-      break // hit a 1-bit, stop counting
+      break
     }
   }
 
   return bits
 }
 
-/**
- * Check whether an event ID meets the target PoW difficulty.
- * Returns true if the number of leading zero bits >= target.
- */
+// check if an event id has enough leading zero bits for the target
 export function meetsTargetDifficulty(eventId: string, target: number): boolean {
   if (!/^[0-9a-f]{64}$/i.test(eventId)) {
     throw new Error(`invalid event ID: expected 64 hex chars, got "${eventId}"`)
@@ -49,7 +34,6 @@ export function meetsTargetDifficulty(eventId: string, target: number): boolean 
   return countLeadingZeroBits(eventId) >= target
 }
 
-// CLI: validate an event ID against a target difficulty
 if (require.main === module) {
   const eventId = process.argv[2]
   const target = parseInt(process.argv[3], 10)

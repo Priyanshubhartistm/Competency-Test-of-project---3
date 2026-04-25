@@ -1,27 +1,21 @@
-# Nostr Social Graph Crawler + NIP-13 PoW Validator
+# nostr-graph-crawler
 
-Competency test for the **Nostream** project — Summer of Bitcoin 2026.
+Crawls the nostr social graph from a seed pubkey and validates NIP-13 proof of work. Built as a competency test for the Nostream project (Summer of Bitcoin 2026).
 
-Two things:
+## setup
 
-1. A TypeScript script that connects to a public relay, fetches kind 3 (contact list) events starting from a seed pubkey, does BFS traversal to depth 2, and reports the total unique nodes + timing.
-
-2. A NIP-13 PoW validator that counts leading zero bits in an event ID and checks if it meets a target difficulty.
-
-## Setup
-
-```bash
+```
 npm install
 npm test
 ```
 
-## Social graph crawler
+## social graph crawler
 
-```bash
+```
 npx ts-node src/crawl.ts <seed-pubkey-hex> [relay-url]
 ```
 
-Default relay is `wss://relay.damus.io`. Example using jack dorsey's pubkey:
+Connects to a relay (default `wss://relay.damus.io`), grabs the seed's kind 3 contact list, then BFS-crawls follows up to depth 2. Example with jack's pubkey:
 
 ```
 $ npx ts-node src/crawl.ts 82341f882b6eabcd2ba7f1ef90aad961cf074af15b9ef44a09f9d2a8fbfbe6a2
@@ -47,22 +41,17 @@ total unique nodes: 29339
 total time:        6.75s
 ```
 
-How it works:
+Requests are batched (50 authors per REQ) to stay within relay filter limits. Kind 3 is replaceable so we always keep the latest event per pubkey. Pubkeys are lowercased and deduped in a Set.
 
-- Connects to the relay via WebSocket, sends `REQ` messages with kind 3 filters
-- BFS traversal: at each depth level, fetch kind 3 for all pubkeys at that level, extract `p` tags to discover the next level
-- Batches requests in groups of 50 authors per filter to stay within relay limits
-- For each pubkey, keeps only the latest kind 3 event (by `created_at`) since kind 3 is replaceable (NIP-01)
-- Deduplicates with a Set — each pubkey is counted exactly once regardless of how many people follow them
-- Stops after discovering depth-2 nodes — does NOT fetch kind 3 for the last level since we don't go deeper
+We only fetch contact lists for depths 0 and 1 — depth 2 nodes are just recorded, no point fetching their follows since we're not going deeper.
 
-## NIP-13 PoW validator
+## NIP-13 pow validator
 
-```bash
+```
 npx ts-node src/pow.ts <event-id-hex> <target-difficulty>
 ```
 
-Example:
+Counts leading zero bits in the event ID and checks against a target difficulty. Uses `Math.clz32` on each hex nibble instead of converting to binary strings.
 
 ```
 $ npx ts-node src/pow.ts 000000000e9d97a1ab09fc381030b346cdd7a142ad57e6df0b46dc9bef6c7e2d 36
@@ -73,22 +62,14 @@ target difficulty: 36
 meets target: true
 ```
 
-Difficulty = number of leading zero bits in the event ID (a 256-bit SHA-256 hash). Each hex char maps to 4 bits: `0` = 4 zeros, `1` = 3, `2-3` = 2, `4-7` = 1, `8-f` = 0. Uses `Math.clz32` for bit counting — no string-to-binary conversion needed.
-
-## Files
+## files
 
 ```
-src/relay.ts        - WebSocket relay client (REQ/CLOSE/EOSE handling)
-src/crawl.ts        - BFS social graph crawler
-src/pow.ts          - NIP-13 leading-zero-bit counter + validator
-test/pow.test.ts    - 19 tests for PoW validation
-test/crawl.test.ts  - 10 tests for graph extraction and dedup logic
+src/relay.ts        websocket relay client
+src/crawl.ts        social graph BFS
+src/pow.ts          nip-13 pow checker
+test/pow.test.ts    19 tests
+test/crawl.test.ts  11 tests
 ```
 
-## Dependencies
-
-Just `ws` for WebSocket. No external Nostr libraries.
-
-## License
-
-MIT
+Only runtime dependency is `ws`. No nostr libraries.
