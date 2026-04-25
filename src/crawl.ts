@@ -1,3 +1,4 @@
+import { performance } from 'perf_hooks'
 import { RelayConnection, NostrEvent } from './relay'
 
 const DEFAULT_RELAY = 'wss://relay.damus.io'
@@ -8,7 +9,7 @@ const BATCH_SIZE = 50 // max authors per REQ filter (avoids relay limits)
  * Extract followed pubkeys from a kind 3 (contact list) event.
  * Validates each p tag: must be a 64-char hex string.
  */
-function extractFollows(event: NostrEvent): string[] {
+export function extractFollows(event: NostrEvent): string[] {
   return event.tags
     .filter((tag) => tag[0] === 'p' && typeof tag[1] === 'string' && /^[0-9a-f]{64}$/i.test(tag[1]))
     .map((tag) => tag[1])
@@ -19,7 +20,7 @@ function extractFollows(event: NostrEvent): string[] {
  * keep only the latest per pubkey. Kind 3 is a replaceable event
  * (NIP-01) so the most recent created_at wins.
  */
-function pickLatest(events: NostrEvent[]): Map<string, NostrEvent> {
+export function pickLatest(events: NostrEvent[]): Map<string, NostrEvent> {
   const latest = new Map<string, NostrEvent>()
   for (const e of events) {
     const existing = latest.get(e.pubkey)
@@ -139,7 +140,9 @@ async function main() {
   console.log(`total time:        ${totalTime}s`)
 }
 
-main().catch((err) => {
-  console.error('error:', err.message)
-  process.exit(1)
-})
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('error:', err.message)
+    process.exit(1)
+  })
+}
