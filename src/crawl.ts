@@ -8,11 +8,13 @@ const BATCH_SIZE = 50 // max authors per REQ filter (avoids relay limits)
 /**
  * Extract followed pubkeys from a kind 3 (contact list) event.
  * Validates each p tag: must be a 64-char hex string.
+ * Normalizes to lowercase (NIP-01 requires lowercase hex pubkeys,
+ * but we normalize defensively in case a relay is non-conforming).
  */
 export function extractFollows(event: NostrEvent): string[] {
   return event.tags
     .filter((tag) => tag[0] === 'p' && typeof tag[1] === 'string' && /^[0-9a-f]{64}$/i.test(tag[1]))
-    .map((tag) => tag[1])
+    .map((tag) => tag[1].toLowerCase())
 }
 
 /**

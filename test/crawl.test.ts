@@ -55,6 +55,12 @@ describe('extractFollows', () => {
     ])
     expect(extractFollows(event)).toEqual([pk, pk])
   })
+
+  test('normalizes uppercase hex to lowercase', () => {
+    const upper = 'AA'.repeat(32)
+    const event = makeEvent('cc'.repeat(32), [['p', upper]])
+    expect(extractFollows(event)).toEqual(['aa'.repeat(32)])
+  })
 })
 
 describe('pickLatest', () => {
